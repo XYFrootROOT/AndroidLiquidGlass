@@ -35,13 +35,13 @@ fun HomeContent(onNavigate: (CatalogDestination) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16f.dp)
     ) {
         BasicText(
-            "Backdrop Catalog",
+            "XYF Glass",
             Modifier.padding(16f.dp, 40f.dp, 16f.dp, 16f.dp),
             style = TextStyle(contentColor, 28f.sp, FontWeight.Medium)
         )
 
         Column {
-            Subtitle("Liquid glass components")
+            Subtitle("Liquid Glass 液态玻璃组件")
             ListItem({ onNavigate(CatalogDestination.Buttons) }, "Buttons")
             ListItem({ onNavigate(CatalogDestination.Toggle) }, "Toggle")
             ListItem({ onNavigate(CatalogDestination.Slider) }, "Slider")
