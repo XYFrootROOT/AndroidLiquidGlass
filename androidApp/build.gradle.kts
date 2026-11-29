@@ -57,6 +57,7 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+implementation("androidx.media3:media3-exoplayer:1.11.1")
 
     implementation(libs.compose.foundation)
     implementation(libs.compose.ui)
