@@ -63,4 +63,5 @@ dependencies {
     implementation(libs.compose.ui.graphics)
 
     implementation(project(":app"))
+    implementation(project(":backdrop"))
 }
