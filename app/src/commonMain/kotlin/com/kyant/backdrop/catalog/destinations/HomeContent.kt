@@ -1,12 +1,12 @@
+
 package com.kyant.backdrop.catalog.destinations
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -19,75 +19,120 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.catalog.BackdropDemoScaffold
 import com.kyant.backdrop.catalog.CatalogDestination
+import com.kyant.backdrop.catalog.components.LiquidButton
 
 @Composable
 fun HomeContent(onNavigate: (CatalogDestination) -> Unit) {
-    val isLightTheme = !isSystemInDarkTheme()
-    val contentColor = if (isLightTheme) Color.Black else Color.White
+    BackdropDemoScaffold { backdrop ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Spacer(Modifier.height(18.dp))
 
-    Column(
-        Modifier
-            .verticalScroll(rememberScrollState())
-            .systemBarsPadding()
-            .displayCutoutPadding()
-            .fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(16f.dp)
-    ) {
-        BasicText(
-            "XYF Glass",
-            Modifier.padding(16f.dp, 40f.dp, 16f.dp, 16f.dp),
-            style = TextStyle(contentColor, 28f.sp, FontWeight.Medium)
-        )
+            BasicText(
+                "XYF Glass",
+                style = TextStyle(
+                    color = Color.White,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            )
 
-        Column {
-            Subtitle("Liquid Glass 液态玻璃组件")
-            ListItem({ onNavigate(CatalogDestination.Buttons) }, "Buttons")
-            ListItem({ onNavigate(CatalogDestination.Toggle) }, "Toggle")
-            ListItem({ onNavigate(CatalogDestination.Slider) }, "Slider")
-            ListItem({ onNavigate(CatalogDestination.BottomTabs) }, "Bottom tabs")
-            ListItem({ onNavigate(CatalogDestination.Dialog) }, "Dialog")
+            BasicText(
+                "把好奇心变成创造力。",
+                style = TextStyle(
+                    color = Color.White,
+                    fontSize = 15.sp
+                )
+            )
 
-            Subtitle("System UIs")
-            ListItem({ onNavigate(CatalogDestination.LockScreen) }, "Lock screen (SDF texture)")
-            ListItem({ onNavigate(CatalogDestination.ControlCenter) }, "Control center")
-            ListItem({ onNavigate(CatalogDestination.Magnifier) }, "Magnifier")
+            Spacer(Modifier.height(12.dp))
 
-            Subtitle("Experiments")
-            ListItem({ onNavigate(CatalogDestination.GlassPlayground) }, "Glass playground")
-            ListItem({ onNavigate(CatalogDestination.AdaptiveLuminanceGlass) }, "Adaptive luminance glass")
-            ListItem({ onNavigate(CatalogDestination.ProgressiveBlur) }, "Progressive blur")
-            ListItem({ onNavigate(CatalogDestination.ScrollContainer) }, "Scroll container")
-            ListItem({ onNavigate(CatalogDestination.LazyScrollContainer) }, "Lazy scroll container")
+            LiquidButton(
+                onClick = { onNavigate(CatalogDestination.GlassPlayground) },
+                backdrop = backdrop,
+                modifier = Modifier.fillMaxWidth(),
+                tint = Color(0xFF536DFE)
+            ) {
+                BasicText(
+                    "探索 Liquid Glass  →",
+                    style = TextStyle(Color.White, 16.sp, FontWeight.SemiBold)
+                )
+            }
+
+            BasicText(
+                "EXPLORE COMPONENTS",
+                style = TextStyle(
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+
+            LiquidButton(
+                onClick = { onNavigate(CatalogDestination.Buttons) },
+                backdrop = backdrop,
+                modifier = Modifier.fillMaxWidth(),
+                surfaceColor = Color.White.copy(alpha = 0.16f)
+            ) {
+                BasicText(
+                    "液态玻璃按钮  ·  Buttons",
+                    style = TextStyle(Color.White, 15.sp)
+                )
+            }
+
+            LiquidButton(
+                onClick = { onNavigate(CatalogDestination.BottomTabs) },
+                backdrop = backdrop,
+                modifier = Modifier.fillMaxWidth(),
+                surfaceColor = Color.White.copy(alpha = 0.16f)
+            ) {
+                BasicText(
+                    "液态玻璃导航  ·  Bottom Tabs",
+                    style = TextStyle(Color.White, 15.sp)
+                )
+            }
+
+            LiquidButton(
+                onClick = { onNavigate(CatalogDestination.Toggle) },
+                backdrop = backdrop,
+                modifier = Modifier.fillMaxWidth(),
+                surfaceColor = Color.White.copy(alpha = 0.16f)
+            ) {
+                BasicText(
+                    "液态玻璃开关  ·  Toggle",
+                    style = TextStyle(Color.White, 15.sp)
+                )
+            }
+
+            LiquidButton(
+                onClick = { onNavigate(CatalogDestination.Slider) },
+                backdrop = backdrop,
+                modifier = Modifier.fillMaxWidth(),
+                surfaceColor = Color.White.copy(alpha = 0.16f)
+            ) {
+                BasicText(
+                    "液态玻璃滑块  ·  Slider",
+                    style = TextStyle(Color.White, 15.sp)
+                )
+            }
+
+            Spacer(Modifier.height(32.dp))
+
+            BasicText(
+                "XYF Glass  ·  Powered by Kyant0 Backdrop",
+                style = TextStyle(
+                    color = Color.White.copy(alpha = 0.75f),
+                    fontSize = 11.sp
+                )
+            )
         }
     }
-}
-
-@Composable
-private fun Subtitle(label: String) {
-    BasicText(
-        label,
-        Modifier
-            .padding(16f.dp, 24f.dp, 16f.dp, 8f.dp)
-            .fillMaxWidth(),
-        style = TextStyle(Color(0xFF0088FF), 15f.sp, FontWeight.Medium)
-    )
-}
-
-@Composable
-private fun ListItem(
-    onClick: () -> Unit,
-    label: String
-) {
-    val isLightTheme = !isSystemInDarkTheme()
-    val contentColor = if (isLightTheme) Color.Black else Color.White
-
-    BasicText(
-        label,
-        Modifier
-            .clickable(onClick = onClick)
-            .padding(16f.dp)
-            .fillMaxWidth(),
-        style = TextStyle(contentColor, 17f.sp)
-    )
 }
