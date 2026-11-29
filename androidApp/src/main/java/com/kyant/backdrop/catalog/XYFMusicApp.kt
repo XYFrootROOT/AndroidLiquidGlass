@@ -1,11 +1,14 @@
 
 package com.kyant.backdrop.catalog
 
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.content.Intent
+import android.widget.Toast
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,10 +29,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.navigationBarsPadding
+
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.catalog.components.LiquidBottomTabs
@@ -39,7 +46,7 @@ private val Blue = Color(0xFF668BFF)
 private val Purple = Color(0xFFAD83F5)
 private val DarkText = Color(0xFF292B3D)
 private val SoftText = Color(0xFF777B91)
-private val GlassWhite = Color.White.copy(alpha = 0.34f)
+private val GlassWhite = Color.White.copy(alpha = 0.28f)
 
 private data class LocalSong(
     val uri: Uri,
@@ -55,15 +62,40 @@ fun XYFMusicApp() {
 
     var currentIndex by remember { mutableIntStateOf(-1) }
     var isPlaying by remember { mutableStateOf(false) }
+    var playbackStatus by remember { mutableStateOf("准备就绪") }
 
     val player = remember {
-        ExoPlayer.Builder(context).build()
+        ExoPlayer.Builder(context.applicationContext)
+            .build()
+            .apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(C.USAGE_MEDIA)
+                        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                        .build(),
+                    true
+                )
+                volume = 1.0f
+            }
     }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+                playbackStatus = if (playing) "正在播放" else "已暂停"
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                playbackStatus = when (state) {
+                    Player.STATE_IDLE -> "等待播放"
+                    Player.STATE_BUFFERING -> "正在加载音频"
+                    Player.STATE_READY ->
+                        if (player.isPlaying) "正在播放" else "准备就绪"
+                    Player.STATE_ENDED -> "播放结束"
+                    else -> "准备就绪"
+                }
             }
 
             override fun onMediaItemTransition(
@@ -71,6 +103,17 @@ fun XYFMusicApp() {
                 reason: Int
             ) {
                 currentIndex = player.currentMediaItemIndex
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                isPlaying = false
+                playbackStatus = "播放失败"
+
+                Toast.makeText(
+                    context,
+                    "播放失败：${error.errorCodeName}\n${error.message ?: "未知错误"}",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
 
@@ -85,29 +128,43 @@ fun XYFMusicApp() {
     val musicPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
+
         uris.forEach { uri ->
             try {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
-            } catch (_: SecurityException) {
+            } catch (_: Exception) {
             }
 
-            val title = context.contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0)
-                else null
-            } ?: "未知歌曲"
+            val title = try {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        cursor.getString(0)
+                    } else null
+                } ?: "未知歌曲"
+            } catch (_: Exception) {
+                "未知歌曲"
+            }
 
             if (songs.none { it.uri == uri }) {
                 songs.add(LocalSong(uri, title))
             }
+        }
+
+        if (uris.isNotEmpty()) {
+            Toast.makeText(
+                context,
+                "已添加 ${uris.size} 个音频文件",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -118,16 +175,42 @@ fun XYFMusicApp() {
     fun playSong(index: Int) {
         if (index !in songs.indices) return
 
-        currentIndex = index
+        try {
+            isPlaying = false
+            playbackStatus = "正在加载音频"
 
-        player.setMediaItems(
-            songs.map { MediaItem.fromUri(it.uri) },
-            index,
-            0L
-        )
+            player.stop()
+            player.clearMediaItems()
 
-        player.prepare()
-        player.play()
+            val mediaItems = songs.map { song ->
+                MediaItem.Builder()
+                    .setUri(song.uri)
+                    .build()
+            }
+
+            player.setMediaItems(
+                mediaItems,
+                index,
+                0L
+            )
+
+            player.volume = 1.0f
+            player.prepare()
+            player.playWhenReady = true
+            player.play()
+
+            currentIndex = index
+
+        } catch (e: Exception) {
+            isPlaying = false
+            playbackStatus = "播放失败"
+
+            Toast.makeText(
+                context,
+                "无法播放：${e.message ?: "未知错误"}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     fun previousSong() {
@@ -139,7 +222,8 @@ fun XYFMusicApp() {
 
     fun nextSong() {
         if (songs.isEmpty()) return
-        val next = if (currentIndex < songs.lastIndex) currentIndex + 1
+        val next = if (currentIndex < songs.lastIndex && currentIndex >= 0)
+            currentIndex + 1
         else 0
         playSong(next)
     }
@@ -148,7 +232,7 @@ fun XYFMusicApp() {
 
     Box(Modifier.fillMaxSize()) {
 
-        // 背景渐变与采样层
+        // 背景
         Box(
             Modifier
                 .fillMaxSize()
@@ -165,13 +249,21 @@ fun XYFMusicApp() {
                 )
         )
 
-        // 柔和装饰光斑
+        // 装饰光斑
         Box(
             Modifier
                 .size(230.dp)
                 .offset(x = 190.dp, y = 100.dp)
                 .clip(RoundedCornerShape(120.dp))
-                .background(Color.White.copy(alpha = 0.12f))
+                .background(Color.White.copy(alpha = 0.17f))
+        )
+
+        Box(
+            Modifier
+                .size(180.dp)
+                .offset(x = (-80).dp, y = 420.dp)
+                .clip(RoundedCornerShape(100.dp))
+                .background(Purple.copy(alpha = 0.12f))
         )
 
         Column(
@@ -186,13 +278,18 @@ fun XYFMusicApp() {
                 .verticalScroll(rememberScrollState())
         ) {
             when (selectedTab) {
+
                 0 -> HomePage(
                     song = songs.getOrNull(currentIndex)?.title,
                     isPlaying = isPlaying,
+                    status = playbackStatus,
                     onPlay = {
                         if (currentIndex >= 0) {
-                            if (isPlaying) player.pause()
-                            else player.play()
+                            if (isPlaying) {
+                                player.pause()
+                            } else {
+                                player.play()
+                            }
                         } else if (songs.isNotEmpty()) {
                             playSong(0)
                         } else {
@@ -221,7 +318,7 @@ fun XYFMusicApp() {
             }
         }
 
-        // 液态玻璃底部导航
+        // 底部液态玻璃导航
         LiquidBottomTabs(
             selectedTabIndex = { selectedTab },
             onTabSelected = { selectedTab = it },
@@ -256,10 +353,12 @@ fun XYFMusicApp() {
     }
 }
 
+// 首页
 @Composable
 private fun HomePage(
     song: String?,
     isPlaying: Boolean,
+    status: String,
     onPlay: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
@@ -271,54 +370,72 @@ private fun HomePage(
     ) {
         PageHeading("XYF MUSIC", "Music, simply.")
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(25.dp))
 
-        // 专辑视觉
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .shadow(18.dp, RoundedCornerShape(34.dp))
-                .clip(RoundedCornerShape(34.dp))
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            Color(0xFF648EFF),
-                            Color(0xFF9D8BEF),
-                            Color(0xFFE6A9D4)
+        // 中央玻璃专辑面板
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            padding = 16.dp
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1.12f)
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.35f),
+                                Color(0xFF9DB8FF).copy(alpha = 0.35f),
+                                Color(0xFFD5B8F4).copy(alpha = 0.32f)
+                            )
                         )
                     )
-                )
-                .border(
-                    1.dp,
-                    Color.White.copy(alpha = 0.65f),
-                    RoundedCornerShape(34.dp)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BasicText(
-                    "XYF",
-                    style = TextStyle(
-                        color = Color.White,
-                        fontSize = 76.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 8.sp
+                    .border(
+                        1.dp,
+                        Color.White.copy(alpha = 0.65f),
+                        RoundedCornerShape(30.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    BasicText(
+                        "XYF",
+                        style = TextStyle(
+                            color = Color.White,
+                            fontSize = 76.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 8.sp
+                        )
                     )
-                )
-                BasicText(
-                    "MUSIC",
-                    style = TextStyle(
-                        color = Color.White.copy(alpha = 0.88f),
-                        fontSize = 12.sp,
-                        letterSpacing = 7.sp
+
+                    BasicText(
+                        "LIQUID MUSIC",
+                        style = TextStyle(
+                            color = Color.White.copy(alpha = 0.95f),
+                            fontSize = 11.sp,
+                            letterSpacing = 5.sp
+                        )
                     )
-                )
+
+                    Spacer(Modifier.height(15.dp))
+
+                    BasicText(
+                        "✦",
+                        style = TextStyle(
+                            color = Color.White,
+                            fontSize = 28.sp
+                        )
+                    )
+                }
             }
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(20.dp))
 
+        // 播放控制玻璃卡片
         GlassCard {
             BasicText(
                 song ?: "还没有播放歌曲",
@@ -329,18 +446,15 @@ private fun HomePage(
                 )
             )
 
-            Spacer(Modifier.height(6.dp))
-
             BasicText(
-                if (song == null) "从音乐库选择你喜欢的音乐"
-                else "正在播放",
+                status,
                 style = TextStyle(
                     color = SoftText,
-                    fontSize = 13.sp
+                    fontSize = 12.sp
                 )
             )
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(15.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -357,12 +471,17 @@ private fun HomePage(
             }
         }
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(20.dp))
 
-        ActionButton("＋  导入本地音乐", onLibrary, true)
+        ActionButton(
+            "♫  打开音乐库",
+            onLibrary,
+            true
+        )
     }
 }
 
+// 音乐库
 @Composable
 private fun LibraryPage(
     songs: List<LocalSong>,
@@ -375,67 +494,42 @@ private fun LibraryPage(
 
         Spacer(Modifier.height(20.dp))
 
-        // 明显的本地导入按钮
-        Box(
+        GlassCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(10.dp, RoundedCornerShape(24.dp))
-                .clip(RoundedCornerShape(24.dp))
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            Color(0xFF668BFF),
-                            Color(0xFF987EEB)
-                        )
-                    )
-                )
-                .border(
-                    1.dp,
-                    Color.White.copy(alpha = 0.65f),
-                    RoundedCornerShape(24.dp)
-                )
                 .clickable { onImport() }
-                .padding(20.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BasicText(
-                    "＋",
-                    style = TextStyle(
-                        color = Color.White,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+            BasicText(
+                "＋",
+                style = TextStyle(
+                    color = Blue,
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.Bold
                 )
+            )
 
-                Spacer(Modifier.width(14.dp))
+            BasicText(
+                "导入本地音乐",
+                style = TextStyle(
+                    color = DarkText,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            )
 
-                Column {
-                    BasicText(
-                        "导入本地音乐",
-                        style = TextStyle(
-                            color = Color.White,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    BasicText(
-                        "选择手机中的音频文件 · 支持多选",
-                        style = TextStyle(
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 11.sp
-                        )
-                    )
-                }
-            }
+            BasicText(
+                "选择手机中的音频文件 · 支持多选",
+                style = TextStyle(
+                    color = SoftText,
+                    fontSize = 12.sp
+                )
+            )
         }
 
         Spacer(Modifier.height(22.dp))
 
         BasicText(
-            "我的歌曲  ·  ${songs.size}",
+            "我的歌曲 · ${songs.size}",
             style = TextStyle(
                 color = DarkText,
                 fontSize = 18.sp,
@@ -447,27 +541,10 @@ private fun LibraryPage(
 
         if (songs.isEmpty()) {
             GlassCard {
-                BasicText(
-                    "♫",
-                    style = TextStyle(
-                        color = Blue,
-                        fontSize = 38.sp
-                    )
-                )
-                BasicText(
-                    "这里还没有歌曲",
-                    style = TextStyle(
-                        color = DarkText,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
+                BasicText("这里还没有歌曲")
                 BasicText(
                     "点击上方按钮导入自己的音乐",
-                    style = TextStyle(
-                        color = SoftText,
-                        fontSize = 13.sp
-                    )
+                    style = TextStyle(color = SoftText)
                 )
             }
         } else {
@@ -475,7 +552,7 @@ private fun LibraryPage(
                 SongRow(
                     title = song.title,
                     subtitle = if (index == currentIndex)
-                        "正在播放"
+                        "当前选择"
                     else "点击播放",
                     onClick = { onPlay(index) }
                 )
@@ -484,6 +561,7 @@ private fun LibraryPage(
     }
 }
 
+// 播放队列
 @Composable
 private fun QueuePage(
     songs: List<LocalSong>,
@@ -507,7 +585,7 @@ private fun QueuePage(
                 )
                 BasicText(
                     "导入音乐后会在这里显示",
-                    style = TextStyle(color = SoftText, fontSize = 13.sp)
+                    style = TextStyle(color = SoftText)
                 )
             }
         } else {
@@ -515,7 +593,7 @@ private fun QueuePage(
                 SongRow(
                     title = song.title,
                     subtitle = if (index == currentIndex)
-                        "正在播放"
+                        "当前选择"
                     else "播放队列",
                     onClick = { onPlay(index) }
                 )
@@ -524,6 +602,7 @@ private fun QueuePage(
     }
 }
 
+// 设置
 @Composable
 private fun SettingsPage() {
     Column(Modifier.fillMaxWidth()) {
@@ -537,11 +616,12 @@ private fun SettingsPage() {
             SettingRow("主题颜色", "Blue / Purple")
             SettingRow("音乐来源", "本地音乐")
             SettingRow("播放器", "Media3 ExoPlayer")
-            SettingRow("版本", "1.1.0")
+            SettingRow("版本", "1.2.0")
         }
     }
 }
 
+// 标题
 @Composable
 private fun PageHeading(
     title: String,
@@ -571,39 +651,50 @@ private fun PageHeading(
     }
 }
 
+// 增强液态玻璃卡片
 @Composable
 private fun GlassCard(
+    modifier: Modifier = Modifier,
+    padding: androidx.compose.ui.unit.Dp = 22.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .shadow(
-                elevation = 8.dp,
-                shape = RoundedCornerShape(26.dp)
+                elevation = 14.dp,
+                shape = RoundedCornerShape(28.dp)
             )
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(28.dp))
             .background(
                 Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.48f),
-                        Color.White.copy(alpha = 0.20f),
-                        Color(0xFFE5E9FF).copy(alpha = 0.25f)
+                        Color.White.copy(alpha = 0.58f),
+                        Color.White.copy(alpha = 0.27f),
+                        Color(0xFFDCE5FF).copy(alpha = 0.34f),
+                        Color.White.copy(alpha = 0.22f)
                     )
                 )
             )
             .border(
-                1.dp,
-                Color.White.copy(alpha = 0.70f),
-                RoundedCornerShape(26.dp)
+                1.2.dp,
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.95f),
+                        Color.White.copy(alpha = 0.30f),
+                        Color.White.copy(alpha = 0.75f)
+                    )
+                ),
+                RoundedCornerShape(28.dp)
             )
-            .padding(22.dp),
+            .padding(padding),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
         content = content
     )
 }
 
+// 歌曲列表
 @Composable
 private fun SongRow(
     title: String,
@@ -614,22 +705,30 @@ private fun SongRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp)
-            .shadow(4.dp, RoundedCornerShape(19.dp))
-            .clip(RoundedCornerShape(19.dp))
-            .background(GlassWhite)
+            .shadow(9.dp, RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.55f),
+                        Color.White.copy(alpha = 0.22f),
+                        Color(0xFFE4E8FF).copy(alpha = 0.30f)
+                    )
+                )
+            )
             .border(
                 1.dp,
-                Color.White.copy(alpha = 0.55f),
-                RoundedCornerShape(19.dp)
+                Color.White.copy(alpha = 0.75f),
+                RoundedCornerShape(22.dp)
             )
             .clickable { onClick() }
-            .padding(15.dp),
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .size(44.dp)
+                .clip(RoundedCornerShape(15.dp))
                 .background(
                     Brush.linearGradient(
                         listOf(Blue, Purple)
@@ -657,7 +756,9 @@ private fun SongRow(
                     fontWeight = FontWeight.Bold
                 )
             )
+
             Spacer(Modifier.height(4.dp))
+
             BasicText(
                 subtitle,
                 style = TextStyle(
@@ -677,6 +778,7 @@ private fun SongRow(
     }
 }
 
+// 玻璃按钮
 @Composable
 private fun ActionButton(
     text: String,
@@ -685,7 +787,11 @@ private fun ActionButton(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(24.dp))
+            .shadow(
+                elevation = if (primary) 8.dp else 3.dp,
+                shape = RoundedCornerShape(25.dp)
+            )
+            .clip(RoundedCornerShape(25.dp))
             .background(
                 if (primary) {
                     Brush.linearGradient(
@@ -694,20 +800,20 @@ private fun ActionButton(
                 } else {
                     Brush.linearGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.55f),
-                            Color.White.copy(alpha = 0.25f)
+                            Color.White.copy(alpha = 0.68f),
+                            Color.White.copy(alpha = 0.30f)
                         )
                     )
                 }
             )
             .border(
                 1.dp,
-                Color.White.copy(alpha = 0.65f),
-                RoundedCornerShape(24.dp)
+                Color.White.copy(alpha = 0.80f),
+                RoundedCornerShape(25.dp)
             )
             .clickable { onClick() }
             .padding(
-                horizontal = if (primary) 22.dp else 15.dp,
+                horizontal = if (primary) 23.dp else 15.dp,
                 vertical = 13.dp
             )
     ) {
@@ -722,6 +828,7 @@ private fun ActionButton(
     }
 }
 
+// 设置项目
 @Composable
 private fun SettingRow(
     title: String,
