@@ -2,11 +2,12 @@
 package com.kyant.backdrop.catalog
 
 import android.net.Uri
-import android.os.Bundle
 import android.provider.OpenableColumns
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -17,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +39,7 @@ private val Blue = Color(0xFF668BFF)
 private val Purple = Color(0xFFAD83F5)
 private val DarkText = Color(0xFF292B3D)
 private val SoftText = Color(0xFF777B91)
+private val GlassWhite = Color.White.copy(alpha = 0.34f)
 
 private data class LocalSong(
     val uri: Uri,
@@ -80,13 +83,13 @@ fun XYFMusicApp() {
     }
 
     val musicPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        uris.forEach { uri ->
             try {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
-                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             } catch (_: SecurityException) {
             }
@@ -98,11 +101,8 @@ fun XYFMusicApp() {
                 null,
                 null
             )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    cursor.getString(0)
-                } else {
-                    null
-                }
+                if (cursor.moveToFirst()) cursor.getString(0)
+                else null
             } ?: "未知歌曲"
 
             if (songs.none { it.uri == uri }) {
@@ -111,29 +111,51 @@ fun XYFMusicApp() {
         }
     }
 
+    fun importMusic() {
+        musicPicker.launch(arrayOf("audio/*"))
+    }
+
     fun playSong(index: Int) {
         if (index !in songs.indices) return
 
         currentIndex = index
+
         player.setMediaItems(
             songs.map { MediaItem.fromUri(it.uri) },
             index,
             0L
         )
+
         player.prepare()
         player.play()
+    }
+
+    fun previousSong() {
+        if (songs.isEmpty()) return
+        val next = if (currentIndex > 0) currentIndex - 1
+        else songs.lastIndex
+        playSong(next)
+    }
+
+    fun nextSong() {
+        if (songs.isEmpty()) return
+        val next = if (currentIndex < songs.lastIndex) currentIndex + 1
+        else 0
+        playSong(next)
     }
 
     val backdrop = rememberLayerBackdrop()
 
     Box(Modifier.fillMaxSize()) {
+
+        // 背景渐变与采样层
         Box(
             Modifier
                 .fillMaxSize()
                 .layerBackdrop(backdrop)
                 .background(
                     Brush.linearGradient(
-                        listOf(
+                        colors = listOf(
                             Color(0xFF789AFF),
                             Color(0xFFB7A6F5),
                             Color(0xFFFFE9F3),
@@ -143,14 +165,23 @@ fun XYFMusicApp() {
                 )
         )
 
+        // 柔和装饰光斑
+        Box(
+            Modifier
+                .size(230.dp)
+                .offset(x = 190.dp, y = 100.dp)
+                .clip(RoundedCornerShape(120.dp))
+                .background(Color.White.copy(alpha = 0.12f))
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    start = 24.dp,
-                    end = 24.dp,
-                    top = 58.dp,
-                    bottom = 112.dp
+                    start = 22.dp,
+                    end = 22.dp,
+                    top = 52.dp,
+                    bottom = 108.dp
                 )
                 .verticalScroll(rememberScrollState())
         ) {
@@ -168,31 +199,15 @@ fun XYFMusicApp() {
                             selectedTab = 1
                         }
                     },
-                    onLibrary = { selectedTab = 1 },
-                    onPrevious = {
-                        if (songs.isNotEmpty()) {
-                            playSong(
-                                if (currentIndex > 0) currentIndex - 1
-                                else songs.lastIndex
-                            )
-                        }
-                    },
-                    onNext = {
-                        if (songs.isNotEmpty()) {
-                            playSong(
-                                if (currentIndex < songs.lastIndex) currentIndex + 1
-                                else 0
-                            )
-                        }
-                    }
+                    onPrevious = { previousSong() },
+                    onNext = { nextSong() },
+                    onLibrary = { selectedTab = 1 }
                 )
 
                 1 -> LibraryPage(
                     songs = songs,
                     currentIndex = currentIndex,
-                    onImport = {
-                        musicPicker.launch(arrayOf("audio/*"))
-                    },
+                    onImport = { importMusic() },
                     onPlay = { playSong(it) }
                 )
 
@@ -206,6 +221,7 @@ fun XYFMusicApp() {
             }
         }
 
+        // 液态玻璃底部导航
         LiquidBottomTabs(
             selectedTabIndex = { selectedTab },
             onTabSelected = { selectedTab = it },
@@ -214,11 +230,11 @@ fun XYFMusicApp() {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 12.dp)
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 10.dp)
                 .navigationBarsPadding()
         ) {
-            listOf("首页", "音乐库", "播放队列", "设置")
+            listOf("首页", "音乐库", "队列", "设置")
                 .forEachIndexed { index, label ->
                     LiquidBottomTab(
                         onClick = { selectedTab = index }
@@ -226,13 +242,12 @@ fun XYFMusicApp() {
                         BasicText(
                             label,
                             style = TextStyle(
-                                color = if (selectedTab == index) Blue else DarkText,
-                                fontSize = 11.sp,
-                                fontWeight = if (selectedTab == index) {
+                                color = if (selectedTab == index) Blue
+                                else DarkText,
+                                fontSize = 12.sp,
+                                fontWeight = if (selectedTab == index)
                                     FontWeight.Bold
-                                } else {
-                                    FontWeight.Normal
-                                }
+                                else FontWeight.Medium
                             )
                         )
                     }
@@ -246,31 +261,38 @@ private fun HomePage(
     song: String?,
     isPlaying: Boolean,
     onPlay: () -> Unit,
-    onLibrary: () -> Unit,
     onPrevious: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    onLibrary: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         PageHeading("XYF MUSIC", "Music, simply.")
 
-        Spacer(Modifier.height(35.dp))
+        Spacer(Modifier.height(28.dp))
 
+        // 专辑视觉
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(32.dp))
+                .shadow(18.dp, RoundedCornerShape(34.dp))
+                .clip(RoundedCornerShape(34.dp))
                 .background(
                     Brush.linearGradient(
                         listOf(
-                            Color(0xFF718FFF),
-                            Color(0xFF9C8CEB),
+                            Color(0xFF648EFF),
+                            Color(0xFF9D8BEF),
                             Color(0xFFE6A9D4)
                         )
                     )
+                )
+                .border(
+                    1.dp,
+                    Color.White.copy(alpha = 0.65f),
+                    RoundedCornerShape(34.dp)
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -287,9 +309,9 @@ private fun HomePage(
                 BasicText(
                     "MUSIC",
                     style = TextStyle(
-                        color = Color.White,
+                        color = Color.White.copy(alpha = 0.88f),
                         fontSize = 12.sp,
-                        letterSpacing = 6.sp
+                        letterSpacing = 7.sp
                     )
                 )
             }
@@ -297,41 +319,47 @@ private fun HomePage(
 
         Spacer(Modifier.height(28.dp))
 
-        BasicText(
-            song ?: "还没有播放歌曲",
-            style = TextStyle(
-                color = DarkText,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
+        GlassCard {
+            BasicText(
+                song ?: "还没有播放歌曲",
+                style = TextStyle(
+                    color = DarkText,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold
+                )
             )
-        )
 
-        Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
 
-        BasicText(
-            if (song == null) "从音乐库选择一首歌曲"
-            else "正在播放",
-            style = TextStyle(color = SoftText, fontSize = 13.sp)
-        )
-
-        Spacer(Modifier.height(24.dp))
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(28.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ActionText("上一首", onPrevious)
-            ActionText(
-                if (isPlaying) "暂停" else "播放",
-                onPlay,
-                large = true
+            BasicText(
+                if (song == null) "从音乐库选择你喜欢的音乐"
+                else "正在播放",
+                style = TextStyle(
+                    color = SoftText,
+                    fontSize = 13.sp
+                )
             )
-            ActionText("下一首", onNext)
+
+            Spacer(Modifier.height(20.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ActionButton("上一首", onPrevious)
+                ActionButton(
+                    if (isPlaying) "暂停" else "播放",
+                    onPlay,
+                    true
+                )
+                ActionButton("下一首", onNext)
+            }
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(22.dp))
 
-        ActionText("♫  打开音乐库", onLibrary)
+        ActionButton("＋  导入本地音乐", onLibrary, true)
     }
 }
 
@@ -342,35 +370,113 @@ private fun LibraryPage(
     onImport: () -> Unit,
     onPlay: (Int) -> Unit
 ) {
-    Column {
+    Column(Modifier.fillMaxWidth()) {
         PageHeading("音乐库", "YOUR MUSIC COLLECTION")
-
-        Spacer(Modifier.height(24.dp))
-
-        ActionText("+ 导入本地音乐", onImport, large = true)
 
         Spacer(Modifier.height(20.dp))
 
-        if (songs.isEmpty()) {
-            GlassPanel {
+        // 明显的本地导入按钮
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(10.dp, RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color(0xFF668BFF),
+                            Color(0xFF987EEB)
+                        )
+                    )
+                )
+                .border(
+                    1.dp,
+                    Color.White.copy(alpha = 0.65f),
+                    RoundedCornerShape(24.dp)
+                )
+                .clickable { onImport() }
+                .padding(20.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 BasicText(
-                    "还没有音乐",
+                    "＋",
+                    style = TextStyle(
+                        color = Color.White,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+
+                Spacer(Modifier.width(14.dp))
+
+                Column {
+                    BasicText(
+                        "导入本地音乐",
+                        style = TextStyle(
+                            color = Color.White,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    BasicText(
+                        "选择手机中的音频文件 · 支持多选",
+                        style = TextStyle(
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 11.sp
+                        )
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(22.dp))
+
+        BasicText(
+            "我的歌曲  ·  ${songs.size}",
+            style = TextStyle(
+                color = DarkText,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        if (songs.isEmpty()) {
+            GlassCard {
+                BasicText(
+                    "♫",
+                    style = TextStyle(
+                        color = Blue,
+                        fontSize = 38.sp
+                    )
+                )
+                BasicText(
+                    "这里还没有歌曲",
                     style = TextStyle(
                         color = DarkText,
-                        fontSize = 20.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
                 )
                 BasicText(
-                    "点击上方按钮，从手机选择音频文件",
-                    style = TextStyle(color = SoftText, fontSize = 13.sp)
+                    "点击上方按钮导入自己的音乐",
+                    style = TextStyle(
+                        color = SoftText,
+                        fontSize = 13.sp
+                    )
                 )
             }
         } else {
             songs.forEachIndexed { index, song ->
                 SongRow(
                     title = song.title,
-                    subtitle = if (index == currentIndex) "正在播放" else "点击播放",
+                    subtitle = if (index == currentIndex)
+                        "正在播放"
+                    else "点击播放",
                     onClick = { onPlay(index) }
                 )
             }
@@ -384,18 +490,23 @@ private fun QueuePage(
     currentIndex: Int,
     onPlay: (Int) -> Unit
 ) {
-    Column {
+    Column(Modifier.fillMaxWidth()) {
         PageHeading("播放队列", "UP NEXT")
-        Spacer(Modifier.height(24.dp))
+
+        Spacer(Modifier.height(22.dp))
 
         if (songs.isEmpty()) {
-            GlassPanel {
+            GlassCard {
                 BasicText(
                     "队列还是空的",
-                    style = TextStyle(color = DarkText, fontSize = 20.sp)
+                    style = TextStyle(
+                        color = DarkText,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 )
                 BasicText(
-                    "先从音乐库导入歌曲",
+                    "导入音乐后会在这里显示",
                     style = TextStyle(color = SoftText, fontSize = 13.sp)
                 )
             }
@@ -403,7 +514,9 @@ private fun QueuePage(
             songs.forEachIndexed { index, song ->
                 SongRow(
                     title = song.title,
-                    subtitle = if (index == currentIndex) "正在播放" else "播放队列",
+                    subtitle = if (index == currentIndex)
+                        "正在播放"
+                    else "播放队列",
                     onClick = { onPlay(index) }
                 )
             }
@@ -413,37 +526,45 @@ private fun QueuePage(
 
 @Composable
 private fun SettingsPage() {
-    Column {
+    Column(Modifier.fillMaxWidth()) {
         PageHeading("设置", "PERSONALIZE YOUR MUSIC")
-        Spacer(Modifier.height(24.dp))
 
-        GlassPanel {
+        Spacer(Modifier.height(22.dp))
+
+        GlassCard {
             SettingRow("应用名称", "XYF Music")
-            SettingRow("设计风格", "Liquid Glass")
-            SettingRow("主题颜色", "蓝紫渐变")
+            SettingRow("界面设计", "Liquid Glass")
+            SettingRow("主题颜色", "Blue / Purple")
             SettingRow("音乐来源", "本地音乐")
-            SettingRow("版本", "1.0.0")
+            SettingRow("播放器", "Media3 ExoPlayer")
+            SettingRow("版本", "1.1.0")
         }
     }
 }
 
 @Composable
-private fun PageHeading(title: String, subtitle: String) {
+private fun PageHeading(
+    title: String,
+    subtitle: String
+) {
     Column {
         BasicText(
             title,
             style = TextStyle(
                 color = DarkText,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 29.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp
             )
         )
-        Spacer(Modifier.height(7.dp))
+
+        Spacer(Modifier.height(6.dp))
+
         BasicText(
             subtitle,
             style = TextStyle(
                 color = SoftText,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 letterSpacing = 2.sp
             )
         )
@@ -451,15 +572,34 @@ private fun PageHeading(title: String, subtitle: String) {
 }
 
 @Composable
-private fun GlassPanel(content: @Composable ColumnScope.() -> Unit) {
+private fun GlassCard(
+    content: @Composable ColumnScope.() -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(Color.White.copy(alpha = 0.30f))
-            .padding(24.dp),
+            .shadow(
+                elevation = 8.dp,
+                shape = RoundedCornerShape(26.dp)
+            )
+            .clip(RoundedCornerShape(26.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.48f),
+                        Color.White.copy(alpha = 0.20f),
+                        Color(0xFFE5E9FF).copy(alpha = 0.25f)
+                    )
+                )
+            )
+            .border(
+                1.dp,
+                Color.White.copy(alpha = 0.70f),
+                RoundedCornerShape(26.dp)
+            )
+            .padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content
     )
 }
@@ -473,63 +613,140 @@ private fun SongRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.30f))
+            .padding(vertical = 5.dp)
+            .shadow(4.dp, RoundedCornerShape(19.dp))
+            .clip(RoundedCornerShape(19.dp))
+            .background(GlassWhite)
+            .border(
+                1.dp,
+                Color.White.copy(alpha = 0.55f),
+                RoundedCornerShape(19.dp)
+            )
             .clickable { onClick() }
-            .padding(16.dp),
+            .padding(15.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BasicText("♫", style = TextStyle(color = Blue, fontSize = 24.sp))
-        Spacer(Modifier.width(14.dp))
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(Blue, Purple)
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            BasicText(
+                "♫",
+                style = TextStyle(
+                    color = Color.White,
+                    fontSize = 22.sp
+                )
+            )
+        }
+
+        Spacer(Modifier.width(13.dp))
+
         Column(Modifier.weight(1f)) {
             BasicText(
                 title,
                 style = TextStyle(
                     color = DarkText,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
             )
+            Spacer(Modifier.height(4.dp))
             BasicText(
                 subtitle,
-                style = TextStyle(color = SoftText, fontSize = 11.sp)
+                style = TextStyle(
+                    color = SoftText,
+                    fontSize = 11.sp
+                )
             )
         }
-        BasicText("▶", style = TextStyle(color = Blue, fontSize = 16.sp))
+
+        BasicText(
+            "▶",
+            style = TextStyle(
+                color = Blue,
+                fontSize = 16.sp
+            )
+        )
     }
 }
 
 @Composable
-private fun ActionText(
+private fun ActionButton(
     text: String,
     onClick: () -> Unit,
-    large: Boolean = false
+    primary: Boolean = false
 ) {
-    BasicText(
-        text,
+    Box(
         modifier = Modifier
             .clip(RoundedCornerShape(24.dp))
-            .background(Color.White.copy(alpha = 0.35f))
+            .background(
+                if (primary) {
+                    Brush.linearGradient(
+                        listOf(Blue, Purple)
+                    )
+                } else {
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.55f),
+                            Color.White.copy(alpha = 0.25f)
+                        )
+                    )
+                }
+            )
+            .border(
+                1.dp,
+                Color.White.copy(alpha = 0.65f),
+                RoundedCornerShape(24.dp)
+            )
             .clickable { onClick() }
-            .padding(horizontal = 20.dp, vertical = 13.dp),
-        style = TextStyle(
-            color = DarkText,
-            fontSize = if (large) 17.sp else 13.sp,
-            fontWeight = FontWeight.Bold
+            .padding(
+                horizontal = if (primary) 22.dp else 15.dp,
+                vertical = 13.dp
+            )
+    ) {
+        BasicText(
+            text,
+            style = TextStyle(
+                color = if (primary) Color.White else DarkText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
         )
-    )
+    }
 }
 
 @Composable
-private fun SettingRow(title: String, value: String) {
+private fun SettingRow(
+    title: String,
+    value: String
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp),
+            .padding(vertical = 9.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        BasicText(title, style = TextStyle(color = DarkText, fontSize = 14.sp))
-        BasicText(value, style = TextStyle(color = SoftText, fontSize = 13.sp))
+        BasicText(
+            title,
+            style = TextStyle(
+                color = DarkText,
+                fontSize = 13.sp
+            )
+        )
+
+        BasicText(
+            value,
+            style = TextStyle(
+                color = SoftText,
+                fontSize = 12.sp
+            )
+        )
     }
 }
