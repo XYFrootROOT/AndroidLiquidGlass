@@ -46,7 +46,6 @@ private val Blue = Color(0xFF668BFF)
 private val Purple = Color(0xFFAD83F5)
 private val DarkText = Color(0xFF292B3D)
 private val SoftText = Color(0xFF777B91)
-private val GlassWhite = Color.White.copy(alpha = 0.28f)
 
 private data class LocalSong(
     val uri: Uri,
@@ -84,7 +83,8 @@ fun XYFMusicApp() {
 
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
-                playbackStatus = if (playing) "正在播放" else "已暂停"
+                playbackStatus =
+                    if (playing) "正在播放" else "已暂停"
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -188,12 +188,7 @@ fun XYFMusicApp() {
                     .build()
             }
 
-            player.setMediaItems(
-                mediaItems,
-                index,
-                0L
-            )
-
+            player.setMediaItems(mediaItems, index, 0L)
             player.volume = 1.0f
             player.prepare()
             player.playWhenReady = true
@@ -215,16 +210,26 @@ fun XYFMusicApp() {
 
     fun previousSong() {
         if (songs.isEmpty()) return
-        val next = if (currentIndex > 0) currentIndex - 1
-        else songs.lastIndex
+
+        val next = if (currentIndex > 0) {
+            currentIndex - 1
+        } else {
+            songs.lastIndex
+        }
+
         playSong(next)
     }
 
     fun nextSong() {
         if (songs.isEmpty()) return
-        val next = if (currentIndex < songs.lastIndex && currentIndex >= 0)
-            currentIndex + 1
-        else 0
+
+        val next =
+            if (currentIndex < songs.lastIndex && currentIndex >= 0) {
+                currentIndex + 1
+            } else {
+                0
+            }
+
         playSong(next)
     }
 
@@ -232,7 +237,6 @@ fun XYFMusicApp() {
 
     Box(Modifier.fillMaxSize()) {
 
-        // 背景
         Box(
             Modifier
                 .fillMaxSize()
@@ -249,7 +253,6 @@ fun XYFMusicApp() {
                 )
         )
 
-        // 装饰光斑
         Box(
             Modifier
                 .size(230.dp)
@@ -318,7 +321,6 @@ fun XYFMusicApp() {
             }
         }
 
-        // 底部液态玻璃导航
         LiquidBottomTabs(
             selectedTabIndex = { selectedTab },
             onTabSelected = { selectedTab = it },
@@ -353,7 +355,6 @@ fun XYFMusicApp() {
     }
 }
 
-// 首页
 @Composable
 private fun HomePage(
     song: String?,
@@ -372,7 +373,6 @@ private fun HomePage(
 
         Spacer(Modifier.height(25.dp))
 
-        // 中央玻璃专辑面板
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
             padding = 16.dp
@@ -435,8 +435,11 @@ private fun HomePage(
 
         Spacer(Modifier.height(20.dp))
 
-        // 播放控制玻璃卡片
-        GlassCard {
+        // 全新液态玻璃播放控制区域
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            padding = 22.dp
+        ) {
             BasicText(
                 song ?: "还没有播放歌曲",
                 style = TextStyle(
@@ -462,17 +465,20 @@ private fun HomePage(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ActionButton("上一首", onPrevious)
+
                 ActionButton(
                     if (isPlaying) "暂停" else "播放",
                     onPlay,
                     true
                 )
+
                 ActionButton("下一首", onNext)
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(22.dp))
 
+        // 液态玻璃音乐库入口
         ActionButton(
             "♫  打开音乐库",
             onLibrary,
@@ -481,7 +487,6 @@ private fun HomePage(
     }
 }
 
-// 音乐库
 @Composable
 private fun LibraryPage(
     songs: List<LocalSong>,
@@ -561,7 +566,6 @@ private fun LibraryPage(
     }
 }
 
-// 播放队列
 @Composable
 private fun QueuePage(
     songs: List<LocalSong>,
@@ -602,7 +606,6 @@ private fun QueuePage(
     }
 }
 
-// 设置
 @Composable
 private fun SettingsPage() {
     Column(Modifier.fillMaxWidth()) {
@@ -621,7 +624,6 @@ private fun SettingsPage() {
     }
 }
 
-// 标题
 @Composable
 private fun PageHeading(
     title: String,
@@ -651,7 +653,7 @@ private fun PageHeading(
     }
 }
 
-// 增强液态玻璃卡片
+// 增强版 Liquid Glass 卡片
 @Composable
 private fun GlassCard(
     modifier: Modifier = Modifier,
@@ -662,30 +664,31 @@ private fun GlassCard(
         modifier = modifier
             .fillMaxWidth()
             .shadow(
-                elevation = 14.dp,
-                shape = RoundedCornerShape(28.dp)
+                elevation = 20.dp,
+                shape = RoundedCornerShape(30.dp)
             )
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(30.dp))
             .background(
                 Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.58f),
-                        Color.White.copy(alpha = 0.27f),
-                        Color(0xFFDCE5FF).copy(alpha = 0.34f),
-                        Color.White.copy(alpha = 0.22f)
+                        Color.White.copy(alpha = 0.32f),
+                        Color.White.copy(alpha = 0.12f),
+                        Color(0xFFB8C9FF).copy(alpha = 0.18f),
+                        Color(0xFFE7C9FF).copy(alpha = 0.16f),
+                        Color.White.copy(alpha = 0.10f)
                     )
                 )
             )
             .border(
-                1.2.dp,
+                1.4.dp,
                 Brush.linearGradient(
                     listOf(
                         Color.White.copy(alpha = 0.95f),
-                        Color.White.copy(alpha = 0.30f),
+                        Color.White.copy(alpha = 0.35f),
                         Color.White.copy(alpha = 0.75f)
                     )
                 ),
-                RoundedCornerShape(28.dp)
+                RoundedCornerShape(30.dp)
             )
             .padding(padding),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -694,7 +697,6 @@ private fun GlassCard(
     )
 }
 
-// 歌曲列表
 @Composable
 private fun SongRow(
     title: String,
@@ -778,7 +780,7 @@ private fun SongRow(
     }
 }
 
-// 玻璃按钮
+// 增强版 Liquid Glass 按钮
 @Composable
 private fun ActionButton(
     text: String,
@@ -788,47 +790,57 @@ private fun ActionButton(
     Box(
         modifier = Modifier
             .shadow(
-                elevation = if (primary) 8.dp else 3.dp,
-                shape = RoundedCornerShape(25.dp)
+                elevation = if (primary) 12.dp else 7.dp,
+                shape = RoundedCornerShape(28.dp)
             )
-            .clip(RoundedCornerShape(25.dp))
+            .clip(RoundedCornerShape(28.dp))
             .background(
-                if (primary) {
-                    Brush.linearGradient(
-                        listOf(Blue, Purple)
-                    )
-                } else {
-                    Brush.linearGradient(
+                Brush.linearGradient(
+                    if (primary) {
                         listOf(
-                            Color.White.copy(alpha = 0.68f),
-                            Color.White.copy(alpha = 0.30f)
+                            Color(0xFF789AFF).copy(alpha = 0.82f),
+                            Color(0xFFAD83F5).copy(alpha = 0.78f),
+                            Color(0xFF8F9FFF).copy(alpha = 0.72f)
                         )
-                    )
-                }
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = 0.48f),
+                            Color.White.copy(alpha = 0.18f),
+                            Color(0xFFDDE5FF).copy(alpha = 0.30f)
+                        )
+                    }
+                )
             )
             .border(
-                1.dp,
-                Color.White.copy(alpha = 0.80f),
-                RoundedCornerShape(25.dp)
+                1.3.dp,
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.95f),
+                        Color.White.copy(alpha = 0.35f),
+                        Color.White.copy(alpha = 0.82f)
+                    )
+                ),
+                RoundedCornerShape(28.dp)
             )
             .clickable { onClick() }
             .padding(
-                horizontal = if (primary) 23.dp else 15.dp,
-                vertical = 13.dp
-            )
+                horizontal = if (primary) 25.dp else 17.dp,
+                vertical = 14.dp
+            ),
+        contentAlignment = Alignment.Center
     ) {
         BasicText(
             text,
             style = TextStyle(
                 color = if (primary) Color.White else DarkText,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.3.sp
             )
         )
     }
 }
 
-// 设置项目
 @Composable
 private fun SettingRow(
     title: String,
